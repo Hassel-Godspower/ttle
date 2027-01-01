@@ -33,3 +33,46 @@ def test_health_and_tenant_qr_event_flow():
 def test_management_key_required():
     response = client.post("/api/v1/tenants", json={"name": "Blocked", "slug": "blocked"})
     assert response.status_code == 401
+
+
+def test_org_employee_invitation_activation_and_login():
+    from urllib.parse import urlparse, parse_qs
+    tenant = client.post("/api/v1/tenants", headers=HEADERS, json={"name": "TTLE Test Org", "slug": "ttle-test-org"})
+    assert tenant.status_code == 201
+    tenant_id = tenant.json()["id"]
+    settings = client.put(f"/api/v1/tenants/{tenant_id}/settings", headers=HEADERS, json={
+        "legal_name": "TTLE Test Org Ltd", "primary_color": "#123456",
+        "secondary_color": "#D4AF37", "timezone": "Africa/Lagos",
+        "employee_portal_slug": "ttle-test-org"
+    })
+    assert settings.status_code == 200
+    unit = client.post(f"/api/v1/tenants/{tenant_id}/org-units", headers=HEADERS, json={
+        "unit_type": "department", "code": "OPS", "name": "Operations"
+    })
+    assert unit.status_code == 201
+    employee = client.post(f"/api/v1/tenants/{tenant_id}/employees", headers=HEADERS, json={
+        "employee_number": "EMP-001", "full_name": "Test Employee",
+        "email": "employee@example.com", "org_unit_id": unit.json()["id"]
+    })
+    assert employee.status_code == 201
+    role = client.post(f"/api/v1/tenants/{tenant_id}/roles", headers=HEADERS, json={
+        "code": "warehouse_operator", "name": "Warehouse Operator"
+    })
+    assert role.status_code == 201
+    invite = client.post(f"/api/v1/tenants/{tenant_id}/employees/{employee.json()['id']}/invite", headers=HEADERS)
+    assert invite.status_code == 201
+    token = parse_qs(urlparse(invite.json()["activation_url"]).query)["token"][0]
+    activation = client.post("/api/v1/accounts/activate", json={"token": token, "password": "A-Long-Strong-Passphrase-2027"})
+    assert activation.status_code == 200
+    assert client.post("/api/v1/accounts/activate", json={"token": token, "password": "Another-Strong-Passphrase-2027"}).status_code == 400
+    login = client.post("/api/v1/auth/login", json={
+        "tenant_slug": "ttle-test-org", "email": "employee@example.com",
+        "password": "A-Long-Strong-Passphrase-2027"
+    })
+    assert login.status_code == 200
+    profile = client.get("/api/v1/me", headers={"Authorization": "Bearer " + login.json()["access_token"]})
+    assert profile.status_code == 200
+    assert profile.json()["full_name"] == "Test Employee"
+    grant = client.post(f"/api/v1/tenants/{tenant_id}/accounts/{login.json()['account_id']}/roles",
+        headers=HEADERS, json={"role_id": role.json()["id"], "scope_type": "department", "scope_id": unit.json()["id"]})
+    assert grant.status_code == 201
