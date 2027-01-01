@@ -51,7 +51,7 @@ def upsert_tenant_settings(tenant_id: str, body: TenantSettingsIn, db: Session =
     except IntegrityError:
         db.rollback()
         raise HTTPException(409, "Employee portal slug already in use")
-    return {"tenant_id": tenant_id, **body.model_dump(), "portal_url": f"{settings.public_base_url}/portal/{body.employee_portal_slug}"}
+    return {"tenant_id": tenant_id, **body.model_dump(), "portal_url": f"{settings.portal_base_url}/portal/{body.employee_portal_slug}"}
 
 
 @app.post("/api/v1/tenants/{tenant_id}/org-units", status_code=201, dependencies=[Depends(require_management_key)])

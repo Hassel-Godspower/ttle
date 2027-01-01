@@ -145,3 +145,30 @@ def test_deactivated_tenant_invalidates_existing_employee_session():
         db.commit()
 
     assert client.get("/api/v1/me", headers=headers).status_code == 401
+
+
+def test_management_console_endpoints_and_authorization():
+    denied = client.get("/api/v1/tenants")
+    assert denied.status_code == 401
+    authorized = client.post("/api/v1/management/session", headers=HEADERS)
+    assert authorized.status_code == 200
+    tenant = client.post("/api/v1/tenants", headers=HEADERS, json={
+        "name": "Console Customer", "slug": "console-customer"
+    })
+    assert tenant.status_code == 201
+    tenant_id = tenant.json()["id"]
+    listed = client.get("/api/v1/tenants", headers=HEADERS)
+    assert any(row["id"] == tenant_id for row in listed.json())
+    settings = client.get(f"/api/v1/tenants/{tenant_id}/settings", headers=HEADERS)
+    assert settings.status_code == 200
+    assert settings.json()["employee_portal_slug"] == "console-customer"
+    updated = client.put(f"/api/v1/tenants/{tenant_id}/settings", headers=HEADERS, json={
+        "legal_name": "Console Customer Limited", "logo_url": None,
+        "primary_color": "#102030", "secondary_color": "#D4AF37",
+        "timezone": "Africa/Lagos", "employee_portal_slug": "console-customer"
+    })
+    assert updated.status_code == 200
+    assert updated.json()["portal_url"].startswith("http://localhost:3000/portal/")
+    assert client.get(f"/api/v1/tenants/{tenant_id}/org-units", headers=HEADERS).json() == []
+    assert client.get(f"/api/v1/tenants/{tenant_id}/employees", headers=HEADERS).json() == []
+    assert client.get(f"/api/v1/tenants/{tenant_id}/roles", headers=HEADERS).json() == []

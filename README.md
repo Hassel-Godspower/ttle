@@ -20,6 +20,7 @@ Management console; warehouse portal; employee portal; driver/logistics app; cus
 - [Engine registry](architecture/ENGINE_REGISTRY.yaml)
 - [Repository audit register](research/REPOSITORY_AUDIT_REGISTER.csv)
 - [Foundation v0.4 employee portal](docs/FOUNDATION_V0_4_EMPLOYEE_PORTAL.md)
+- [Foundation v0.5 management console](docs/FOUNDATION_V0_5_MANAGEMENT_CONSOLE.md)
 
 ## Run the employee portal locally
 1. Start the FastAPI backend using the root development instructions.
