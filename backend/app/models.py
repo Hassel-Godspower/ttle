@@ -130,3 +130,13 @@ class OperationalEvent(Base):
     payload: Mapped[dict] = mapped_column(JSON, default=dict, nullable=False)
     source: Mapped[str] = mapped_column(String(40), default="api", nullable=False)
     provenance: Mapped[str] = mapped_column(Text, default="TTLE API", nullable=False)
+
+
+class AccountSession(Base):
+    __tablename__ = "account_sessions"
+    id: Mapped[str] = mapped_column(String(36), primary_key=True)  # JWT jti
+    tenant_id: Mapped[str] = mapped_column(ForeignKey("tenants.id"), nullable=False)
+    account_id: Mapped[str] = mapped_column(ForeignKey("user_accounts.id"), nullable=False)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, nullable=False)
+    expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    revoked_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))

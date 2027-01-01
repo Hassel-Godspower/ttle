@@ -76,3 +76,33 @@ def test_org_employee_invitation_activation_and_login():
     grant = client.post(f"/api/v1/tenants/{tenant_id}/accounts/{login.json()['account_id']}/roles",
         headers=HEADERS, json={"role_id": role.json()["id"], "scope_type": "department", "scope_id": unit.json()["id"]})
     assert grant.status_code == 201
+
+
+def test_employee_portal_session_logout_and_deactivation():
+    from urllib.parse import urlparse, parse_qs
+    tenant = client.post("/api/v1/tenants", headers=HEADERS, json={"name": "Portal Org", "slug": "portal-org"}).json()
+    tid = tenant["id"]
+    client.put(f"/api/v1/tenants/{tid}/settings", headers=HEADERS, json={
+        "legal_name": "Portal Org Ltd", "primary_color": "#112233",
+        "secondary_color": "#D4AF37", "timezone": "Africa/Lagos",
+        "employee_portal_slug": "portal-org"
+    })
+    branding = client.get("/api/v1/portal/portal-org/branding")
+    assert branding.status_code == 200 and branding.json()["company_name"] == "Portal Org Ltd"
+    emp = client.post(f"/api/v1/tenants/{tid}/employees", headers=HEADERS, json={
+        "employee_number": "P-001", "full_name": "Portal Employee", "email": "portal@example.com"
+    }).json()
+    invitation = client.post(f"/api/v1/tenants/{tid}/employees/{emp['id']}/invite", headers=HEADERS).json()
+    token = parse_qs(urlparse(invitation["activation_url"]).query)["token"][0]
+    assert client.post("/api/v1/accounts/activate", json={"token": token, "password": "Portal-Employee-Strong-2027"}).status_code == 200
+    auth = client.post("/api/v1/auth/login", json={"tenant_slug": "portal-org", "email": "portal@example.com", "password": "Portal-Employee-Strong-2027"}).json()
+    headers = {"Authorization": "Bearer " + auth["access_token"]}
+    assert client.get("/api/v1/portal/me", headers=headers).status_code == 200
+    assert client.get("/api/v1/portal/team", headers=headers).status_code == 403
+    assert client.post("/api/v1/auth/logout", headers=headers).status_code == 200
+    assert client.get("/api/v1/portal/me", headers=headers).status_code == 401
+
+    auth2 = client.post("/api/v1/auth/login", json={"tenant_slug": "portal-org", "email": "portal@example.com", "password": "Portal-Employee-Strong-2027"}).json()
+    headers2 = {"Authorization": "Bearer " + auth2["access_token"]}
+    assert client.post(f"/api/v1/tenants/{tid}/employees/{emp['id']}/deactivate", headers=HEADERS).status_code == 200
+    assert client.get("/api/v1/portal/me", headers=headers2).status_code == 401

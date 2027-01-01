@@ -7,19 +7,19 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 from backend.app.core.config import get_settings
 from backend.app.db import get_db
-from backend.app.models import Tenant, QRIdentity, OperationalEvent, TenantSettings, OrgUnit, Employee, UserAccount, Role, RoleAssignment, ActivationInvite
+from backend.app.models import Tenant, QRIdentity, OperationalEvent, TenantSettings, OrgUnit, Employee, UserAccount, Role, RoleAssignment, ActivationInvite, AccountSession
 from backend.app.schemas import TenantCreate, TenantRead, QRCreate, QRRead, EventCreate, EventRead
 from backend.app.org_schemas import TenantSettingsIn, OrgUnitIn, EmployeeIn, RoleIn, RoleGrantIn, ActivateIn, LoginIn
 from backend.app.security import require_management_key
 from backend.app.identity import hash_password, verify_password, token_hash, issue_access_token, account_roles, decode_access_token
 
 settings = get_settings()
-app = FastAPI(title=settings.service_name, version="0.2.0", description="TTLE organizational identity foundation. Bootstrap management-key endpoints are transitional; production OIDC and operational authorization remain required.")
+app = FastAPI(title=settings.service_name, version="0.3.0", description="TTLE organizational identity foundation. Bootstrap management-key endpoints are transitional; production OIDC and operational authorization remain required.")
 
 
 @app.get("/health")
 def health():
-    return {"status": "ok", "service": "ttle-foundation", "version": "0.2.0"}
+    return {"status": "ok", "service": "ttle-foundation", "version": "0.3.0"}
 
 
 @app.post("/api/v1/tenants", response_model=TenantRead, status_code=201, dependencies=[Depends(require_management_key)])
@@ -184,8 +184,10 @@ def login(body: LoginIn, db: Session = Depends(get_db)):
         raise HTTPException(401, "Invalid tenant or credentials")
     account.failed_login_count, account.locked_until, account.last_login_at = 0, None, now
     roles = account_roles(db, account.id)
+    session_id = str(uuid4())
+    db.add(AccountSession(id=session_id, tenant_id=tenant.id, account_id=account.id, expires_at=now + timedelta(minutes=15)))
     db.commit()
-    return {"access_token": issue_access_token(account, roles), "token_type": "bearer", "expires_in": 900, "account_id": account.id, "tenant_id": tenant.id, "roles": roles}
+    return {"access_token": issue_access_token(account, roles, session_id), "token_type": "bearer", "expires_in": 900, "account_id": account.id, "tenant_id": tenant.id, "roles": roles}
 
 
 @app.get("/api/v1/me")
@@ -242,3 +244,107 @@ def list_events(tenant_id: str, db: Session = Depends(get_db)):
     if not db.get(Tenant, tenant_id):
         raise HTTPException(404, "Tenant not found")
     return list(db.scalars(select(OperationalEvent).where(OperationalEvent.tenant_id == tenant_id).order_by(OperationalEvent.recorded_at)))
+
+
+def current_account(authorization: str | None = Header(default=None), db: Session = Depends(get_db)):
+    return decode_access_token(authorization, db)
+
+
+def _has_scoped_role(db: Session, account: UserAccount, role_codes: set[str], allowed_scope_id: str | None = None) -> bool:
+    rows = db.execute(select(Role.code, RoleAssignment.scope_type, RoleAssignment.scope_id)
+        .join(RoleAssignment, RoleAssignment.role_id == Role.id)
+        .where(RoleAssignment.account_id == account.id, Role.tenant_id == account.tenant_id)).all()
+    for code, scope_type, scope_id in rows:
+        if code not in role_codes:
+            continue
+        if scope_type == "tenant":
+            return True
+        if allowed_scope_id and scope_type in {"department", "team", "facility"} and scope_id == allowed_scope_id:
+            return True
+    return False
+
+
+@app.get("/api/v1/portal/{portal_slug}/branding")
+def portal_branding(portal_slug: str, db: Session = Depends(get_db)):
+    row = db.scalar(select(TenantSettings).where(TenantSettings.employee_portal_slug == portal_slug))
+    if not row:
+        raise HTTPException(404, "Employee portal not found")
+    tenant = db.get(Tenant, row.tenant_id)
+    if not tenant or not tenant.active:
+        raise HTTPException(404, "Employee portal unavailable")
+    return {"company_name": row.legal_name or tenant.name, "logo_url": row.logo_url,
+            "primary_color": row.primary_color, "secondary_color": row.secondary_color,
+            "timezone": row.timezone, "portal_slug": row.employee_portal_slug}
+
+
+@app.get("/api/v1/portal/me")
+def portal_home(account: UserAccount = Depends(current_account), db: Session = Depends(get_db)):
+    employee = db.get(Employee, account.employee_id)
+    if not employee or not employee.active:
+        raise HTTPException(403, "Employee profile is inactive")
+    unit = db.get(OrgUnit, employee.org_unit_id) if employee.org_unit_id else None
+    manager = db.get(Employee, employee.manager_id) if employee.manager_id else None
+    tenant = db.get(Tenant, account.tenant_id)
+    branding = db.get(TenantSettings, account.tenant_id)
+    return {"company": {"id": tenant.id, "name": branding.legal_name or tenant.name if branding else tenant.name,
+            "logo_url": branding.logo_url if branding else None,
+            "primary_color": branding.primary_color if branding else "#111827",
+            "secondary_color": branding.secondary_color if branding else "#D4AF37"},
+            "employee": {"id": employee.id, "employee_number": employee.employee_number,
+            "full_name": employee.full_name, "email": account.email, "phone": employee.phone,
+            "department": unit.name if unit and unit.unit_type == "department" else None,
+            "org_unit": unit.name if unit else None,
+            "manager": manager.full_name if manager else None},
+            "roles": account_roles(db, account.id)}
+
+
+@app.get("/api/v1/portal/team")
+def portal_team(account: UserAccount = Depends(current_account), db: Session = Depends(get_db)):
+    employee = db.get(Employee, account.employee_id)
+    if not employee or not employee.active:
+        raise HTTPException(403, "Employee profile is inactive")
+    if not _has_scoped_role(db, account, {"people_manager", "tenant_admin"}, employee.org_unit_id):
+        raise HTTPException(403, "A scoped people_manager or tenant_admin role is required")
+    reports = list(db.scalars(select(Employee).where(Employee.tenant_id == account.tenant_id,
+        Employee.manager_id == employee.id, Employee.active.is_(True)).order_by(Employee.full_name)))
+    return {"manager": employee.full_name, "direct_reports": [
+        {"id": e.id, "employee_number": e.employee_number, "full_name": e.full_name,
+         "email": e.email, "org_unit_id": e.org_unit_id} for e in reports]}
+
+
+@app.post("/api/v1/auth/logout")
+def logout(account: UserAccount = Depends(current_account), authorization: str | None = Header(default=None), db: Session = Depends(get_db)):
+    import jwt
+    claims = jwt.decode(authorization[7:], settings.jwt_secret, algorithms=["HS256"], issuer="ttle")
+    session = db.get(AccountSession, claims["jti"])
+    if session and session.account_id == account.id and not session.revoked_at:
+        session.revoked_at = datetime.now(timezone.utc)
+        db.commit()
+    return {"status": "signed_out"}
+
+
+@app.post("/api/v1/tenants/{tenant_id}/employees/{employee_id}/deactivate", dependencies=[Depends(require_management_key)])
+def deactivate_employee(tenant_id: str, employee_id: str, db: Session = Depends(get_db)):
+    employee = db.get(Employee, employee_id)
+    if not employee or employee.tenant_id != tenant_id:
+        raise HTTPException(404, "Employee not found in tenant")
+    employee.active = False
+    account = db.scalar(select(UserAccount).where(UserAccount.tenant_id == tenant_id, UserAccount.employee_id == employee_id))
+    if account:
+        account.status = "disabled"
+        now = datetime.now(timezone.utc)
+        for session in db.scalars(select(AccountSession).where(AccountSession.account_id == account.id, AccountSession.revoked_at.is_(None))):
+            session.revoked_at = now
+    db.commit()
+    return {"employee_id": employee_id, "employee_status": "inactive", "account_status": "disabled" if account else None, "sessions_revoked": True}
+
+
+@app.get("/api/v1/tenants/{tenant_id}/accounts", dependencies=[Depends(require_management_key)])
+def list_accounts(tenant_id: str, db: Session = Depends(get_db)):
+    if not db.get(Tenant, tenant_id):
+        raise HTTPException(404, "Tenant not found")
+    rows = db.execute(select(UserAccount, Employee).join(Employee, Employee.id == UserAccount.employee_id)
+        .where(UserAccount.tenant_id == tenant_id).order_by(Employee.full_name)).all()
+    return [{"account_id": a.id, "employee_id": e.id, "employee_number": e.employee_number,
+        "full_name": e.full_name, "email": a.email, "status": a.status,
+        "last_login_at": a.last_login_at, "roles": account_roles(db, a.id)} for a, e in rows]
