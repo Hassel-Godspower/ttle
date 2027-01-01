@@ -1,0 +1,28 @@
+services:
+  db:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_DB: ttle
+      POSTGRES_USER: ttle
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-change-this-local-password}
+    volumes:
+      - ttle_pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ttle -d ttle"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+  api:
+    build: .
+    environment:
+      TTLE_ENV: development
+      TTLE_DATABASE_URL: postgresql+psycopg://ttle:${POSTGRES_PASSWORD:-change-this-local-password}@db:5432/ttle
+      TTLE_MANAGEMENT_API_KEY: ${TTLE_MANAGEMENT_API_KEY:?Set TTLE_MANAGEMENT_API_KEY in your environment}
+      TTLE_PUBLIC_BASE_URL: http://localhost:8000
+    ports:
+      - "8000:8000"
+    depends_on:
+      db:
+        condition: service_healthy
+volumes:
+  ttle_pgdata:
