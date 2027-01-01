@@ -1,0 +1,13 @@
+candidate,upstream_url,preliminary_license,reviewed_scope,decision_status,notes
+OpenBoxes,https://github.com/openboxes/openboxes,EPL-1.0,selected domain model and metadata,REFERENCE_ONLY_PENDING_LEGAL_REVIEW,Older Grails/Spring stack requires modernization/security review
+Odoo,https://github.com/odoo/odoo,LGPL-3.0,stock movement model and root licence,REFERENCE_ONLY_PENDING_FILE_AUDIT,Addons/assets/dependencies may have separate terms
+Traccar,https://github.com/traccar/traccar,Apache-2.0,Position model and handler pipeline,APPROVED_FOR_EVALUATION,Pin revision and audit dependencies/notices before integration
+openTCS,https://github.com/openTCS/opentcs,Mixed MIT and third-party notices,README and licence summary,OUT_OF_INITIAL_SCOPE,AGV/robot control not required for initial QR-only release
+Eclipse Mosquitto,https://github.com/eclipse-mosquitto,EPL-2.0 OR BSD-3-Clause,README and root licence,OPTIONAL_EVALUATION,Select licence path and audit dependencies
+PostGIS,https://github.com/postgis/postgis,GPL-2.0,COPYING file,LEGAL_REVIEW_REQUIRED,Do not embed in proprietary core without legal review
+Apache Kafka,https://github.com/apache/kafka,Apache-2.0,README and root licence,DEFERRED,Begin with PostgreSQL transactional outbox/workers
+Google OR-Tools,https://github.com/google/or-tools,Apache-2.0,README and routing docs,APPROVED_FOR_EVALUATION,Audit exact build and dependency notices
+Valhalla,https://github.com/valhalla/valhalla,MIT,README and Python actor binding,APPROVED_FOR_EVALUATION,Map data licensing is separate
+GraphHopper,https://github.com/graphhopper/graphhopper,Apache-2.0,README and NOTICE,APPROVED_FOR_EVALUATION,Audit dependencies and data separately
+OpenStreetMap,https://www.openstreetmap.org/copyright,ODbL 1.0,official data licence and attribution guidance,DATA_REVIEW_REQUIRED,Database/Produced Work analysis and attribution required
+mobile_scanner,https://github.com/juliansteenbakker/mobile_scanner,BSD-3-Clause,README and root licence,APPROVED_FOR_EVALUATION,Pin package version and audit Flutter dependencies
