@@ -26,3 +26,6 @@ npm run dev
 The current screen is a working employee identity/profile portal and a role-protected direct-report view. Assignments, internal messaging, notifications, employee directory, QR workflows, warehouse, dispatch, GPS and driver workflows are not implemented by this release; the interface labels future areas rather than pretending they are live.
 
 The current API still has transitional management-key endpoints. This web portal does not make those endpoints production-safe. Deploy only behind the organization's approved network and security controls until administrator identity, MFA, full authorization-policy coverage, rate limiting, recovery and security review are complete.
+
+## Portal routing and activation links
+The frontend serves company portal routes at `/portal/{portal_slug}` and activation routes at `/portal/{portal_slug}/activate?token=...`. Configure backend `TTLE_PORTAL_BASE_URL` to the deployed Next.js origin. Keep `TTLE_PUBLIC_BASE_URL` pointed at the API/public resolver origin; the two origins serve different purposes.

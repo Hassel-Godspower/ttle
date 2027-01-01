@@ -147,7 +147,7 @@ def invite_employee(tenant_id: str, employee_id: str, db: Session = Depends(get_
     db.commit()
     portal = db.get(TenantSettings, tenant_id)
     slug = portal.employee_portal_slug if portal else tenant_id
-    return {"account_id": account.id, "activation_url": f"{settings.public_base_url}/portal/{slug}/activate?token={raw}", "expires_in_hours": 24, "delivery": "URL returned to authorized management caller; connect an approved email delivery provider before production."}
+    return {"account_id": account.id, "activation_url": f"{settings.portal_base_url}/portal/{slug}/activate?token={raw}", "expires_in_hours": 24, "delivery": "URL returned to authorized management caller; connect an approved email delivery provider before production."}
 
 
 @app.post("/api/v1/accounts/activate")

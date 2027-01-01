@@ -93,6 +93,7 @@ def test_employee_portal_session_logout_and_deactivation():
         "employee_number": "P-001", "full_name": "Portal Employee", "email": "portal@example.com"
     }).json()
     invitation = client.post(f"/api/v1/tenants/{tid}/employees/{emp['id']}/invite", headers=HEADERS).json()
+    assert invitation["activation_url"].startswith("http://localhost:3000/portal/portal-org/activate?token=")
     token = parse_qs(urlparse(invitation["activation_url"]).query)["token"][0]
     assert client.post("/api/v1/accounts/activate", json={"token": token, "password": "Portal-Employee-Strong-2027"}).status_code == 200
     auth = client.post("/api/v1/auth/login", json={"tenant_slug": "portal-org", "email": "portal@example.com", "password": "Portal-Employee-Strong-2027"}).json()

@@ -9,6 +9,7 @@ class Settings(BaseSettings):
     database_url: str = "sqlite:///./ttle-dev.db"
     management_api_key: str = "development-only-change-me"
     public_base_url: str = "http://localhost:8000"
+    portal_base_url: str = "http://localhost:3000"
     allowed_origins: str = "http://localhost:3000"
     jwt_secret: str = "development-only-replace-with-32-byte-random-secret"
 
