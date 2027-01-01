@@ -44,7 +44,9 @@ export default function Portal() {
 
   useEffect(() => {
     const params = new URLSearchParams(window.location.search);
-    const pathParts = window.location.pathname.split("/").filter(Boolean);\n    const pathSlug = pathParts[0] === "portal" ? pathParts[1] : pathParts[0];\n    const portalSlug = params.get("company") || pathSlug || "";
+    const pathParts = window.location.pathname.split("/").filter(Boolean);
+    const pathSlug = pathParts[0] === "portal" ? pathParts[1] : pathParts[0];
+    const portalSlug = params.get("company") || pathSlug || "";
     const token = params.get("token");
     if (token) { setActivationToken(token); setMode("activate"); }
     if (portalSlug && portalSlug !== "api") {
