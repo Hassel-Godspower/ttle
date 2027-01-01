@@ -348,3 +348,70 @@ def list_accounts(tenant_id: str, db: Session = Depends(get_db)):
     return [{"account_id": a.id, "employee_id": e.id, "employee_number": e.employee_number,
         "full_name": e.full_name, "email": a.email, "status": a.status,
         "last_login_at": a.last_login_at, "roles": account_roles(db, a.id)} for a, e in rows]
+
+
+@app.post("/api/v1/management/session", dependencies=[Depends(require_management_key)])
+def management_session():
+    return {"status": "authorized", "auth_mode": "transitional_bootstrap_key"}
+
+
+@app.get("/api/v1/tenants", dependencies=[Depends(require_management_key)])
+def list_tenants(db: Session = Depends(get_db)):
+    tenants = list(db.scalars(select(Tenant).order_by(Tenant.name)))
+    return [{"id": t.id, "name": t.name, "slug": t.slug, "active": t.active,
+             "created_at": t.created_at} for t in tenants]
+
+
+@app.get("/api/v1/tenants/{tenant_id}/settings", dependencies=[Depends(require_management_key)])
+def get_tenant_settings(tenant_id: str, db: Session = Depends(get_db)):
+    tenant = db.get(Tenant, tenant_id)
+    if not tenant:
+        raise HTTPException(404, "Tenant not found")
+    row = db.get(TenantSettings, tenant_id)
+    if not row:
+        return {"tenant_id": tenant_id, "legal_name": tenant.name, "logo_url": None,
+                "primary_color": "#111827", "secondary_color": "#D4AF37",
+                "timezone": "UTC", "employee_portal_slug": tenant.slug}
+    return {"tenant_id": tenant_id, "legal_name": row.legal_name or tenant.name,
+            "logo_url": row.logo_url, "primary_color": row.primary_color,
+            "secondary_color": row.secondary_color, "timezone": row.timezone,
+            "employee_portal_slug": row.employee_portal_slug}
+
+
+@app.get("/api/v1/tenants/{tenant_id}/org-units", dependencies=[Depends(require_management_key)])
+def list_org_units(tenant_id: str, db: Session = Depends(get_db)):
+    if not db.get(Tenant, tenant_id):
+        raise HTTPException(404, "Tenant not found")
+    rows = list(db.scalars(select(OrgUnit).where(OrgUnit.tenant_id == tenant_id).order_by(OrgUnit.unit_type, OrgUnit.name)))
+    return [{"id": r.id, "parent_id": r.parent_id, "unit_type": r.unit_type,
+             "code": r.code, "name": r.name, "active": r.active} for r in rows]
+
+
+@app.get("/api/v1/tenants/{tenant_id}/employees", dependencies=[Depends(require_management_key)])
+def list_employees(tenant_id: str, db: Session = Depends(get_db)):
+    if not db.get(Tenant, tenant_id):
+        raise HTTPException(404, "Tenant not found")
+    rows = list(db.scalars(select(Employee).where(Employee.tenant_id == tenant_id).order_by(Employee.full_name)))
+    return [{"id": e.id, "employee_number": e.employee_number, "full_name": e.full_name,
+             "email": e.email, "phone": e.phone, "org_unit_id": e.org_unit_id,
+             "manager_id": e.manager_id, "active": e.active} for e in rows]
+
+
+@app.get("/api/v1/tenants/{tenant_id}/roles", dependencies=[Depends(require_management_key)])
+def list_roles(tenant_id: str, db: Session = Depends(get_db)):
+    if not db.get(Tenant, tenant_id):
+        raise HTTPException(404, "Tenant not found")
+    rows = list(db.scalars(select(Role).where(Role.tenant_id == tenant_id).order_by(Role.name)))
+    return [{"id": r.id, "code": r.code, "name": r.name, "description": r.description} for r in rows]
+
+
+@app.post("/api/v1/tenants/{tenant_id}/qr-identities/{qr_id}/revoke", dependencies=[Depends(require_management_key)])
+def revoke_qr(tenant_id: str, qr_id: str, db: Session = Depends(get_db)):
+    row = db.get(QRIdentity, qr_id)
+    if not row or row.tenant_id != tenant_id:
+        raise HTTPException(404, "QR identity not found")
+    if row.status == "revoked":
+        return {"id": row.id, "status": "revoked"}
+    row.status = "revoked"
+    db.commit()
+    return {"id": row.id, "status": "revoked"}
