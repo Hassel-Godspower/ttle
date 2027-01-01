@@ -1,0 +1,21 @@
+product: TTLE
+full_name: Traceability, Tracking & Logistics Engineering
+architecture_version: 1.0
+deployment_model:
+  codebase: unified
+  customer_deployment: independently_configured
+  ownership: customer_owned_on_premises_or_private_cloud
+  initial_service_shape: modular_monolith
+identity:
+  physical_identifier: QR_ONLY
+  qr_payload: opaque_random_identifier_or_signed_resolver_url
+  qr_is_authentication: false
+tracking:
+  source: authorized_employee_mobile_device
+  work_context_only: true
+  gps_proves_item_location: false
+event_model:
+  append_only: true
+  idempotent: true
+  timestamps: [event_time, recorded_at]
+engines: [NUME, ORGS, IDEN, QRID, AUTH, EVNT, TRCE, CUST, INVT, WHSE, LOCT, GEOF, TRAN, ROUT, DELV, FLEET, COMM, EXCP, RPRT, AUDT]
