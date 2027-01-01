@@ -54,7 +54,7 @@ def resolve_qr(public_id: str, db: Session = Depends(get_db)):
     return {"status": "active", "subject_type": record.subject_type, "subject_id": record.subject_id, "tenant_id": record.tenant_id, "message": "Resolution is not authentication or authorization."}
 
 
-@app.post("/api/v1/tenants/{tenant_id}/events", response_model=EventRead, status_code=201)
+@app.post("/api/v1/tenants/{tenant_id}/events", response_model=EventRead, status_code=201, dependencies=[Depends(require_management_key)])
 def ingest_event(tenant_id: str, body: EventCreate, db: Session = Depends(get_db)):
     tenant = db.get(Tenant, tenant_id)
     if not tenant or not tenant.active:
