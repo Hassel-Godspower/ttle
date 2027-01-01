@@ -24,7 +24,7 @@ def test_health_and_tenant_qr_event_flow():
     assert resolved.status_code == 200
     event_body = {"event_type": "consignment.received", "subject_type": "consignment", "subject_id": "CON-1001", "actor_id": "worker-1", "event_time": "2027-01-01T09:00:00Z", "idempotency_key": "receive-CON-1001-001", "payload": {"facility": "WH-01"}}
     first = client.post(f"/api/v1/tenants/{tenant_id}/events", headers=HEADERS, json=event_body)
-    second = client.post(f"/api/v1/tenants/{tenant_id}/events", json=event_body)
+    second = client.post(f"/api/v1/tenants/{tenant_id}/events", headers=HEADERS, json=event_body)
     assert first.status_code == 201
     assert second.status_code == 201
     assert first.json()["id"] == second.json()["id"]
