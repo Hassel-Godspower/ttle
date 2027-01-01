@@ -106,3 +106,41 @@ def test_employee_portal_session_logout_and_deactivation():
     headers2 = {"Authorization": "Bearer " + auth2["access_token"]}
     assert client.post(f"/api/v1/tenants/{tid}/employees/{emp['id']}/deactivate", headers=HEADERS).status_code == 200
     assert client.get("/api/v1/portal/me", headers=headers2).status_code == 401
+
+
+
+def test_deactivated_tenant_invalidates_existing_employee_session():
+    from urllib.parse import urlparse, parse_qs
+    from backend.app.db import SessionLocal
+    from backend.app.models import Tenant
+
+    tenant = client.post(
+        "/api/v1/tenants", headers=HEADERS,
+        json={"name": "Tenant Shutdown Org", "slug": "tenant-shutdown-org"}
+    ).json()
+    tid = tenant["id"]
+    employee = client.post(
+        f"/api/v1/tenants/{tid}/employees", headers=HEADERS,
+        json={"employee_number": "TS-001", "full_name": "Tenant User", "email": "tenant-user@example.com"}
+    ).json()
+    invitation = client.post(
+        f"/api/v1/tenants/{tid}/employees/{employee['id']}/invite", headers=HEADERS
+    ).json()
+    token = parse_qs(urlparse(invitation["activation_url"]).query)["token"][0]
+    assert client.post(
+        "/api/v1/accounts/activate",
+        json={"token": token, "password": "Tenant-User-Strong-2027"}
+    ).status_code == 200
+    auth = client.post("/api/v1/auth/login", json={
+        "tenant_slug": "tenant-shutdown-org", "email": "tenant-user@example.com",
+        "password": "Tenant-User-Strong-2027"
+    }).json()
+    headers = {"Authorization": "Bearer " + auth["access_token"]}
+    assert client.get("/api/v1/me", headers=headers).status_code == 200
+
+    with SessionLocal() as db:
+        customer = db.get(Tenant, tid)
+        customer.active = False
+        db.commit()
+
+    assert client.get("/api/v1/me", headers=headers).status_code == 401

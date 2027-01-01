@@ -7,7 +7,7 @@ from fastapi import HTTPException
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 from backend.app.core.config import get_settings
-from backend.app.models import UserAccount, RoleAssignment, Role, AccountSession
+from backend.app.models import UserAccount, RoleAssignment, Role, AccountSession, Tenant
 
 _passwords = PasswordHasher(time_cost=3, memory_cost=65536, parallelism=2)
 
@@ -39,6 +39,9 @@ def decode_access_token(authorization: str | None, db: Session) -> UserAccount:
     now = datetime.now(timezone.utc)
     if not account or account.tenant_id != claims.get("tid") or account.status != "active":
         raise HTTPException(401, "Account is inactive or unavailable")
+    tenant = db.get(Tenant, account.tenant_id)
+    if not tenant or not tenant.active:
+        raise HTTPException(401, "Customer tenant is inactive or unavailable")
     if not session or session.account_id != account.id or session.revoked_at or session.expires_at.replace(tzinfo=timezone.utc) <= now:
         raise HTTPException(401, "Session is revoked or expired")
     return account
