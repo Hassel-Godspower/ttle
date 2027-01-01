@@ -51,7 +51,7 @@ def resolve_qr(public_id: str, db: Session = Depends(get_db)):
     record = db.scalar(select(QRIdentity).where(QRIdentity.public_id == public_id, QRIdentity.status == "active"))
     if not record:
         raise HTTPException(status_code=404, detail="QR identity is unknown, inactive, or revoked")
-    return {"status": "active", "subject_type": record.subject_type, "subject_id": record.subject_id, "tenant_id": record.tenant_id, "message": "Resolution is not authentication or authorization."}
+    return {"status": "active", "message": "QR identity recognized. Authenticate and authorize before accessing protected subject information."}
 
 
 @app.post("/api/v1/tenants/{tenant_id}/events", response_model=EventRead, status_code=201, dependencies=[Depends(require_management_key)])
